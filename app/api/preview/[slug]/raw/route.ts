@@ -330,6 +330,10 @@ export async function GET(
 <style id="forge-global-reset">
   * { box-sizing: border-box; }
   body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+  /* Anti-terpotong: <body class="h-full flex flex-col"> membuat section menyusut & terpotong (overflow-hidden).
+     Bagian yang memang mengisi sisa layar (flex-1 / area scroll) tetap dibiarkan. */
+  body.flex-col > :not([class*="flex-1"]):not([class*="overflow-"]),
+  body.flex-col > .flex-col > :not([class*="flex-1"]):not([class*="overflow-"]) { flex-shrink: 0; }
   
   /* Universal Modal Backdrop & Container Overrides (Anti-Squished & Clickable) */
   .modal-overlay, .modal-backdrop, [class*="modal-overlay"], .forge-modal-backdrop {
