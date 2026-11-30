@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth/session';
 import { updateChatSession, getChatSessionById } from '@/lib/supabase/db';
 import { abortSession } from '@/lib/agent/loop';
+import { requestStop } from '@/lib/agent/progress';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,6 +25,8 @@ export async function POST(req: NextRequest) {
 
   // 1. Abort in-memory running agentic loop
   const wasRunning = abortSession(sessionId);
+  // Build bisa sedang berjalan di instance Vercel lain: titipkan tanda Stop lewat DB.
+  if (!wasRunning) await requestStop(sessionId, owned.user_id).catch(() => {});
 
   // 2. Set database status to active so polling stops immediately
   await updateChatSession(sessionId, { status: 'active' });

@@ -571,6 +571,17 @@ export default function ChatSessionPage() {
     }
   }, [sessionId]);
 
+  // Pindah sesi / keluar halaman: lepaskan stream milik sesi ini. Build di server TETAP berjalan
+  // (dijaga waitUntil + progres di DB) dan bisa diikuti lagi saat sesi ini dibuka kembali.
+  useEffect(() => {
+    return () => {
+      try {
+        abortControllerRef.current?.abort();
+      } catch {}
+      abortControllerRef.current = null;
+    };
+  }, [sessionId]);
+
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, livePlan, liveTodos, liveToolCalls]);
@@ -756,7 +767,12 @@ export default function ChatSessionPage() {
           ]);
         } else if (eventType === 'done') {
           setIsBuilding(false);
-          if (currentSessionId !== sessionId) {
+          // Jangan menarik pengguna balik ke sesi ini kalau dia sudah pindah ke sesi lain.
+          const path = typeof window !== 'undefined' ? window.location.pathname : '';
+          const stillHere = path === `/c/${currentSessionId}` || path === '/c/new';
+          if (!stillHere) {
+            // pengguna sudah di halaman lain: tidak ada yang perlu diperbarui di layar ini
+          } else if (currentSessionId !== sessionId) {
             router.replace(`/c/${currentSessionId}`);
           } else {
             loadSessionHistory(true);

@@ -11,7 +11,9 @@ import {
   getChatMessages,
   getAppBySlug
 } from '@/lib/supabase/db';
-import { runAgenticLoop, getActiveSessionState, subscribeToSession } from '@/lib/agent/loop';
+import { runAgenticLoop, getActiveSessionState, subscribeToSession, abortSession } from '@/lib/agent/loop';
+import { HEARTBEAT_STALE_MS, isAlive, ProgressRecorder, readProgress } from '@/lib/agent/progress';
+import { waitUntil } from '@vercel/functions';
 import { estimateTokens, calculateAiCreditCost } from '@/lib/ai/token-counter';
 
 export const dynamic = 'force-dynamic';
@@ -46,7 +48,11 @@ export async function GET(req: NextRequest) {
 
   const activeState = getActiveSessionState(sessionId);
   if (!activeState || activeState.status !== 'building') {
-    // If DB session was marked 'building' but no live worker in RAM exists (e.g. cold start/refresh after completion), sync DB status
+    // Build bisa sedang berjalan di instance Vercel lain: lanjutkan tampilan progres dari DB.
+    const stored = await readProgress(sessionId).catch(() => null);
+    if (isAlive(stored)) return streamFromStoredProgress(req, sessionId);
+
+    // Tidak ada build hidup (heartbeat basi / cold start setelah selesai): rapikan status DB.
     try {
       const chatSession = await getChatSessionById(sessionId);
       if (chatSession && chatSession.status === 'building') {
@@ -115,6 +121,60 @@ export async function GET(req: NextRequest) {
       'Content-Type': 'text/event-stream; charset=utf-8',
       'Cache-Control': 'no-cache, no-transform',
       'Connection': 'keep-alive',
+      'X-Accel-Buffering': 'no'
+    }
+  });
+}
+
+/** Putar ulang progres build yang tersimpan di DB lalu ikuti terus (polling) sampai build selesai. */
+function streamFromStoredProgress(req: NextRequest, sessionId: string) {
+  const encoder = new TextEncoder();
+  const stream = new TransformStream();
+  const writer = stream.writable.getWriter();
+  let closed = false;
+  const send = async (event: string, data: any) => {
+    if (closed) return;
+    try {
+      await writer.write(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+    } catch {
+      closed = true;
+    }
+  };
+  req.signal.addEventListener('abort', () => {
+    closed = true;
+  });
+
+  (async () => {
+    let next = 0; // indeks absolut event berikutnya yang belum dikirim
+    const deadline = Date.now() + 280_000;
+    try {
+      while (!closed && Date.now() < deadline) {
+        const p = await readProgress(sessionId).catch(() => null);
+        if (!p) break;
+        const start = Math.max(next, p.offset);
+        for (let i = start - p.offset; i < p.events.length; i++) await send(p.events[i].type, p.events[i].data);
+        next = p.offset + p.events.length;
+        if (p.status !== 'building') break;
+        if (Date.now() - p.heartbeat > HEARTBEAT_STALE_MS) {
+          await send('error', { message: 'Proses pembuatan terputus di server. Silakan kirim ulang permintaanmu.' });
+          await updateChatSession(sessionId, { status: 'active' }).catch(() => {});
+          break;
+        }
+        await new Promise((r) => setTimeout(r, 1500));
+      }
+    } finally {
+      closed = true;
+      try {
+        await writer.close();
+      } catch {}
+    }
+  })();
+
+  return new Response(stream.readable, {
+    headers: {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform',
+      Connection: 'keep-alive',
       'X-Accel-Buffering': 'no'
     }
   });
@@ -198,18 +258,25 @@ export async function POST(req: NextRequest) {
     }
   };
 
+  // Progres disimpan ke DB supaya tetap bisa diikuti dari sesi/tab/instance lain.
+  // Tombol Stop dari instance mana pun ditangkap lewat DB lalu menghentikan loop di instance ini.
+  const recorder = new ProgressRecorder(sessionId, user.id, () => abortSession(sessionId));
+
   const sendEvent = async (event: string, data: any) => {
+    recorder.push(event, data);
     if (isClosed) return;
     try {
       const payload = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
       await writer.write(encoder.encode(payload));
     } catch {
+      // Browser pindah sesi / tertutup: build tetap jalan, progres tetap tercatat di DB.
       isClosed = true;
     }
   };
 
-  // Run generation asynchronously and stream chunks
-  (async () => {
+  // Jalankan build di background. waitUntil menjaga fungsi Vercel tetap hidup walaupun browser terputus.
+  let finalStatus: 'done' | 'error' = 'done';
+  const job = (async () => {
     try {
       await updateChatSession(sessionId, { status: 'building' });
 
@@ -306,11 +373,14 @@ export async function POST(req: NextRequest) {
       } else {
         await sendEvent('error', { message: err.message || 'Terjadi kesalahan internal' });
       }
+      finalStatus = 'error';
       await updateChatSession(sessionId, { status: isAborted ? 'active' : 'failed' });
     } finally {
+      await recorder.finish(finalStatus).catch(() => {});
       await safeClose();
     }
   })();
+  waitUntil(job);
 
   return new Response(stream.readable, {
     headers: {
