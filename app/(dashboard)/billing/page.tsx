@@ -137,10 +137,12 @@ export default function BillingPage() {
             <Cpu className="w-4 h-4 text-violet-400" />
           </div>
           <div className="text-3xl font-extrabold text-white mt-2">
-            {user?.ai_credits ? (user.ai_credits / 1000).toFixed(0) + 'k' : '0k'}
-            <span className="text-xs font-normal text-slate-500 ml-2">
-              ({user?.ai_credits?.toLocaleString('id-ID') ?? 0} token)
-            </span>
+            {user?.ai_unlimited ? '∞ Unlimited' : user?.ai_credits ? (user.ai_credits / 1000).toFixed(0) + 'k' : '0k'}
+            {!user?.ai_unlimited && (
+              <span className="text-xs font-normal text-slate-500 ml-2">
+                ({user?.ai_credits?.toLocaleString('id-ID') ?? 0} token)
+              </span>
+            )}
           </div>
           <p className="text-[11px] text-slate-500 mt-2">
             Dipotong seiring pemakaian token agen ReAct.

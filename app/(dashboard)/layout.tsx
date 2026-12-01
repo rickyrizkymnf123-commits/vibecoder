@@ -396,7 +396,7 @@ export default function DashboardLayout({
               <span>📁 {user?.app_credits ?? 0}</span>
             </div>
             <div className="text-[9px] text-yellow-400 font-medium truncate max-w-full">
-              ⚡ {user?.ai_credits ? (user.ai_credits >= 1000000 ? (user.ai_credits / 1000000).toFixed(1) + 'M' : Math.round(user.ai_credits / 1000) + 'k') : '0k'}
+              ⚡ {user?.ai_unlimited ? '∞' : user?.ai_credits ? (user.ai_credits >= 1000000 ? (user.ai_credits / 1000000).toFixed(1) + 'M' : Math.round(user.ai_credits / 1000) + 'k') : '0k'}
             </div>
           </Link>
 
@@ -707,7 +707,7 @@ export default function DashboardLayout({
               >
                 <Zap className="w-3 h-3 text-amber-400 fill-amber-400" />
                 <span className="text-slate-400 font-normal">AI:</span>
-                <span>{user?.ai_credits ? Math.round(user.ai_credits / 1000) : 0}k</span>
+                <span>{user?.ai_unlimited ? '∞ Unlimited' : `${user?.ai_credits ? Math.round(user.ai_credits / 1000) : 0}k`}</span>
               </Link>
             </div>
 

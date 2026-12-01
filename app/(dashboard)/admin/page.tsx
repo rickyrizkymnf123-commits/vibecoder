@@ -35,7 +35,8 @@ import {
   Bot,
   Sparkles,
   Send,
-  AppWindow
+  AppWindow,
+  Infinity as InfinityIcon
 } from 'lucide-react';
 import { UserProfile } from '@/lib/types';
 import { UserSubscriptionManagement } from '@/components/admin/UserSubscriptionManagement';
@@ -331,6 +332,29 @@ export default function AdminPage() {
 
       notify('success', `Kredit pengguna @${showCreditsModal.username} berhasil diperbarui`);
       setShowCreditsModal(null);
+      await fetchInitialData();
+    } catch (err: any) {
+      notify('error', err.message);
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const handleToggleUnlimited = async (u: any) => {
+    const next = !u.ai_unlimited;
+    if (!confirm(next
+      ? `Jadikan @${u.username} UNLIMITED Kredit AI?\n\nToken AI tidak akan berkurang. Kredit App (slot) tetap dibatasi.`
+      : `Kembalikan Kredit AI @${u.username} jadi terbatas?\n\nSaldo token kembali dipotong seperti biasa.`)) return;
+    setActionLoading(`unl_${u.id}`);
+    try {
+      const res = await fetch('/api/admin/users', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: u.id, ai_unlimited: next })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Gagal mengubah status unlimited');
+      notify('success', data.message);
       await fetchInitialData();
     } catch (err: any) {
       notify('error', err.message);
@@ -1012,7 +1036,13 @@ export default function AdminPage() {
                             <span className="font-mono font-bold text-amber-400">{u.app_credits} Slot</span>
                           </td>
                           <td className="p-3.5">
-                            <span className="font-mono font-bold text-emerald-400">{u.ai_credits.toLocaleString()} Token</span>
+                            {u.ai_unlimited ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-fuchsia-950/50 border border-fuchsia-500/50 text-fuchsia-300 font-bold text-[11px]" title={`Saldo tersimpan: ${u.ai_credits.toLocaleString()} token`}>
+                                <InfinityIcon className="w-3.5 h-3.5" /> Unlimited
+                              </span>
+                            ) : (
+                              <span className="font-mono font-bold text-emerald-400">{u.ai_credits.toLocaleString()} Token</span>
+                            )}
                           </td>
                           <td className="p-3.5 text-slate-400 text-[11px]">
                             {new Date(u.created_at).toLocaleDateString('id-ID')}
@@ -1028,6 +1058,20 @@ export default function AdminPage() {
                               >
                                 <Eye className="w-3.5 h-3.5 text-indigo-400" />
                                 <span>Intip</span>
+                              </button>
+
+                              {/* Unlimited AI toggle */}
+                              <button
+                                onClick={() => handleToggleUnlimited(u)}
+                                disabled={actionLoading === `unl_${u.id}`}
+                                title={u.ai_unlimited ? 'Matikan Kredit AI unlimited' : 'Jadikan Kredit AI unlimited (slot app tetap dibatasi)'}
+                                className={`p-1.5 rounded-lg transition-colors disabled:opacity-50 ${
+                                  u.ai_unlimited
+                                    ? 'bg-fuchsia-600 text-white hover:bg-fuchsia-500'
+                                    : 'bg-slate-800 hover:bg-slate-700 text-fuchsia-300 hover:text-white'
+                                }`}
+                              >
+                                <InfinityIcon className="w-3.5 h-3.5" />
                               </button>
 
                               {/* Inject credits button */}

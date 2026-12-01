@@ -12,6 +12,7 @@ import {
   AppRole
 } from '../types';
 import { supabaseAdmin } from './admin';
+import { isUnlimitedAi } from '../credits/unlimited';
 
 // ======================== USER PROFILE OPERATIONS ========================
 
@@ -39,7 +40,8 @@ export async function getUserProfile(userId: string): Promise<UserProfile | null
       status: profile.status || 'active',
       is_approved: profile.is_approved !== undefined ? profile.is_approved : true,
       is_paid: isPaid,
-      is_pro: isAdmin ? true : Boolean(profile.is_pro)
+      is_pro: isAdmin ? true : Boolean(profile.is_pro),
+      ai_unlimited: await isUnlimitedAi(profile.id).catch(() => false)
     } as UserProfile;
   } catch (err) {
     console.error('Failed to getUserProfile:', err);

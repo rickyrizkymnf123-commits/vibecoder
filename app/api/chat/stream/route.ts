@@ -215,8 +215,8 @@ export async function POST(req: NextRequest) {
     });
   }
 
-  // Check AI credits
-  if (user.ai_credits <= 0) {
+  // Check AI credits (member unlimited tidak dibatasi Kredit AI)
+  if (!user.ai_unlimited && user.ai_credits <= 0) {
     return new Response(
       JSON.stringify({
         error: 'Kredit AI Anda telah habis (0). Silakan lakukan top up di halaman Billing untuk melanjutkan pembuatan aplikasi.'
@@ -340,7 +340,9 @@ export async function POST(req: NextRequest) {
 
       // Deduct AI credits based on tokens used
       const aiCost = genResult.totalTokensUsed || 3500;
-      await deductAiCredit(user.id, aiCost, `chat_generation_${sessionId}`);
+      if (!user.ai_unlimited) {
+        await deductAiCredit(user.id, aiCost, `chat_generation_${sessionId}`);
+      }
 
       // Save assistant message to chat history with clear generation mode marker
       let finalContent = `${genResult.planNarrative}\n\n${genResult.summaryMessage}`;

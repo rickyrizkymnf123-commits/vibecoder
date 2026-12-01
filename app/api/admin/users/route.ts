@@ -12,6 +12,7 @@ import {
   upsertUserSubscription
 } from '@/lib/supabase/db';
 import { hashPassword } from '@/lib/auth/password';
+import { getUnlimitedAiIds, setUnlimitedAi } from '@/lib/credits/unlimited';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,8 +23,11 @@ export async function GET() {
   }
 
   try {
-    const users = await getUsersWithSubscriptions();
-    return NextResponse.json({ success: true, users });
+    const [users, unlimited] = await Promise.all([getUsersWithSubscriptions(), getUnlimitedAiIds()]);
+    return NextResponse.json({
+      success: true,
+      users: users.map((u: any) => ({ ...u, ai_unlimited: unlimited.has(u.id) }))
+    });
   } catch (err: any) {
     return NextResponse.json({ error: err.message || 'Gagal mengambil daftar pengguna' }, { status: 500 });
   }
@@ -132,11 +136,25 @@ export async function PATCH(req: NextRequest) {
       package: pkg,
       pro_until,
       app_credits,
-      ai_credits
+      ai_credits,
+      ai_unlimited
     } = body;
 
     if (!userId) {
       return NextResponse.json({ error: 'userId wajib disertakan' }, { status: 400 });
+    }
+
+    // Aktif/nonaktifkan Kredit AI tanpa batas (Kredit App tetap dibatasi)
+    if (typeof ai_unlimited === 'boolean') {
+      const target = await getUserProfile(userId);
+      if (!target) return NextResponse.json({ error: 'Pengguna tidak ditemukan' }, { status: 404 });
+      await setUnlimitedAi(userId, ai_unlimited, auth.session?.userId || userId);
+      return NextResponse.json({
+        success: true,
+        message: ai_unlimited
+          ? `@${target.username} sekarang punya Kredit AI tanpa batas`
+          : `Kredit AI @${target.username} kembali dibatasi`
+      });
     }
 
     const updates: Record<string, any> = {};

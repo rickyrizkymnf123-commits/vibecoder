@@ -61,6 +61,8 @@ export interface UserProfile {
   notes?: string | null;
   app_credits: number;
   ai_credits: number;
+  /** Kredit AI tanpa batas (Kredit App tetap dibatasi). */
+  ai_unlimited?: boolean;
   is_pro: boolean;
   pro_until: string | null;
   role?: AppRole;

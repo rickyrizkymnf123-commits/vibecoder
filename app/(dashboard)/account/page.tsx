@@ -164,7 +164,7 @@ export default function AccountPage() {
               </div>
               <div>
                 <span className="text-[10px] text-slate-500 uppercase font-semibold block">Kredit AI</span>
-                <span className="font-mono text-base font-bold text-emerald-400">{(user?.ai_credits ?? 0).toLocaleString('id-ID')} Token</span>
+                <span className="font-mono text-base font-bold text-emerald-400">{user?.ai_unlimited ? '∞ Unlimited' : `${(user?.ai_credits ?? 0).toLocaleString('id-ID')} Token`}</span>
               </div>
             </div>
           </div>
