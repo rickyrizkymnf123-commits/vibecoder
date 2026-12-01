@@ -137,8 +137,23 @@ export async function PATCH(req: NextRequest) {
       pro_until,
       app_credits,
       ai_credits,
-      ai_unlimited
+      ai_unlimited,
+      userIds
     } = body;
+
+    // Unlimited massal: { userIds: [...], ai_unlimited: true|false }
+    if (Array.isArray(userIds) && typeof ai_unlimited === 'boolean') {
+      const ids = userIds.map(String).filter(Boolean).slice(0, 1000);
+      if (ids.length === 0) return NextResponse.json({ error: 'Pilih minimal 1 pengguna' }, { status: 400 });
+      await setUnlimitedAi(ids, ai_unlimited, auth.session?.userId || ids[0]);
+      return NextResponse.json({
+        success: true,
+        count: ids.length,
+        message: ai_unlimited
+          ? `${ids.length} pengguna sekarang punya Kredit AI tanpa batas`
+          : `Kredit AI ${ids.length} pengguna kembali dibatasi`
+      });
+    }
 
     if (!userId) {
       return NextResponse.json({ error: 'userId wajib disertakan' }, { status: 400 });

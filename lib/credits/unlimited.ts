@@ -28,11 +28,13 @@ export async function isUnlimitedAi(userId: string): Promise<boolean> {
   return (await getUnlimitedAiIds()).has(userId);
 }
 
-export async function setUnlimitedAi(userId: string, on: boolean, adminUserId: string): Promise<Set<string>> {
+export async function setUnlimitedAi(userId: string | string[], on: boolean, adminUserId: string): Promise<Set<string>> {
   cache = null;
   const ids = new Set(await getUnlimitedAiIds());
-  if (on) ids.add(userId);
-  else ids.delete(userId);
+  for (const id of Array.isArray(userId) ? userId : [userId]) {
+    if (on) ids.add(id);
+    else ids.delete(id);
+  }
   const payload = JSON.stringify({ userIds: [...ids], updatedAt: new Date().toISOString() });
   const { error } = await supabaseAdmin.from('storage_files').upsert(
     {

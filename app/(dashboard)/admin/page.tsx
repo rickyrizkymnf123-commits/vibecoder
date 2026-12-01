@@ -280,6 +280,57 @@ export default function AdminPage() {
     }
   };
 
+  const handleBulkApprove = async () => {
+    const pendingIds = users.filter((u: any) => selectedUserIds.includes(u.id) && isAwaitingApproval(u)).map((u: any) => u.id);
+    if (pendingIds.length === 0) {
+      notify('error', 'Tidak ada pengguna "Menunggu ACC" di antara yang dipilih');
+      return;
+    }
+    if (!confirm(`ACC ${pendingIds.length} pengguna yang menunggu persetujuan?\n\nMasing-masing aktif paket Basic: 1 Slot App + 100.000 Kredit AI.`)) return;
+    setActionLoading('bulk_approve');
+    try {
+      const res = await fetch('/api/admin/users/bulk-approve', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userIds: pendingIds, is_approved: true })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Gagal ACC massal');
+      const failed = pendingIds.length - (data.count ?? 0);
+      notify(failed > 0 ? 'error' : 'success', `${data.count ?? 0} pengguna berhasil di-ACC${failed > 0 ? ` (${failed} gagal)` : ''}`);
+      setSelectedUserIds([]);
+      await fetchInitialData();
+    } catch (err: any) {
+      notify('error', err.message);
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const handleBulkUnlimited = async (on: boolean) => {
+    if (selectedUserIds.length === 0) return;
+    if (!confirm(on
+      ? `Jadikan ${selectedUserIds.length} pengguna terpilih UNLIMITED Kredit AI?\n\nKredit App (slot) tetap dibatasi.`
+      : `Kembalikan Kredit AI ${selectedUserIds.length} pengguna terpilih jadi terbatas?`)) return;
+    setActionLoading('bulk_unlimited');
+    try {
+      const res = await fetch('/api/admin/users', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userIds: selectedUserIds, ai_unlimited: on })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Gagal mengubah unlimited massal');
+      notify('success', data.message);
+      setSelectedUserIds([]);
+      await fetchInitialData();
+    } catch (err: any) {
+      notify('error', err.message);
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
   const handleBulkDelete = async () => {
     if (selectedUserIds.length === 0) return;
     if (!confirm(`Yakin ingin menghapus ${selectedUserIds.length} pengguna terpilih secara massal? Tindakan ini tidak dapat dibatalkan!`)) {
@@ -901,6 +952,32 @@ export default function AdminPage() {
               </div>
 
               <div className="flex items-center gap-2">
+                {selectedUserIds.length > 0 && (() => {
+                  const pendingSel = users.filter((u: any) => selectedUserIds.includes(u.id) && isAwaitingApproval(u)).length;
+                  const allUnl = users.filter((u: any) => selectedUserIds.includes(u.id)).every((u: any) => u.ai_unlimited);
+                  return (
+                    <>
+                      {pendingSel > 0 && (
+                        <button
+                          onClick={handleBulkApprove}
+                          disabled={actionLoading === 'bulk_approve'}
+                          className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 text-xs font-semibold transition-all disabled:opacity-50"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                          <span>{actionLoading === 'bulk_approve' ? 'Memproses…' : `ACC ${pendingSel} Terpilih`}</span>
+                        </button>
+                      )}
+                      <button
+                        onClick={() => handleBulkUnlimited(!allUnl)}
+                        disabled={actionLoading === 'bulk_unlimited'}
+                        className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-fuchsia-600/20 hover:bg-fuchsia-600/30 text-fuchsia-300 border border-fuchsia-500/40 text-xs font-semibold transition-all disabled:opacity-50"
+                      >
+                        <InfinityIcon className="w-3.5 h-3.5" />
+                        <span>{allUnl ? `Matikan Unlimited ${selectedUserIds.length}` : `Unlimited ${selectedUserIds.length} Terpilih`}</span>
+                      </button>
+                    </>
+                  );
+                })()}
                 {selectedUserIds.length > 0 && (
                   <button
                     onClick={handleBulkDelete}
